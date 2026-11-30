@@ -1,0 +1,46 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nagrik Awaaz – Report once, get heard</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{--ink:#14213d;--acc:#e76f51;--ok:#2a9d8f;--bg:#f6f4ef}
+*{box-sizing:border-box}body{margin:0;font:16px system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:var(--ink);color:#fff;padding:14px 18px}header h1{margin:0;font-size:20px}header p{margin:2px 0 0;opacity:.75;font-size:13px}
+main{display:grid;gap:14px;padding:14px;max-width:1100px;margin:auto;grid-template-columns:1fr}
+@media(min-width:860px){main{grid-template-columns:360px 1fr}}
+.card{background:#fff;border-radius:12px;padding:14px;box-shadow:0 1px 4px #0001}
+textarea{width:100%;height:96px;border:1px solid #ccc;border-radius:8px;padding:10px;font:inherit;margin-top:8px}
+button{background:var(--acc);color:#fff;border:0;border-radius:8px;padding:10px 14px;font:inherit;cursor:pointer}button.alt{background:#e9e6df;color:var(--ink)}
+.stats{display:flex;gap:8px}.stats div{flex:1;background:#fff;border-radius:10px;padding:8px;text-align:center;font-size:13px}.stats b{display:block;font-size:24px}
+#map{height:300px;border-radius:12px;margin:14px 0}
+.r{border-left:4px solid var(--acc);padding:8px 10px;margin:8px 0;background:#faf9f6;border-radius:6px}.r.done{border-color:var(--ok);opacity:.65}
+.tag{display:inline-block;font-size:12px;background:#eee;border-radius:10px;padding:2px 8px;margin:0 4px 4px 0}
+</style></head><body>
+<header><h1>🇮🇳 Nagrik Awaaz</h1><p>Report a civic problem in any language. Same issue nearby? We merge it, so it gets louder, not lost.</p></header>
+<main><section><div class="card"><b>Report an issue</b><br><small>Hindi, English, Hinglish, Marathi, Tamil… anything works.</small>
+<textarea id="t" placeholder="e.g. हमारे इलाके में 3 दिन से पानी नहीं आ रहा"></textarea>
+<p><button class="alt" onclick="loc()">📍 Use my location</button> <small id="ls">Using default location</small></p>
+<button onclick="send()">Submit report</button><div id="out"></div></div></section>
+<section><div class="stats"><div><b id="s1">0</b>Open issues</div><div><b id="s2">0</b>Resolved</div><div><b id="s3">0</b>Citizens heard</div></div>
+<div id="map"></div><div class="card"><b>Priority queue</b> <small>(urgency + people affected + waiting time)</small><div id="list"></div></div></section></main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const $=i=>document.getElementById(i),KEY=new URLSearchParams(location.search).get('admin');
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let lat=28.6139,lng=77.209;
+const map=L.map('map').setView([lat,lng],12);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap'}).addTo(map);
+const layer=L.layerGroup().addTo(map);
+function loc(){navigator.geolocation.getCurrentPosition(p=>{lat=p.coords.latitude;lng=p.coords.longitude;$('ls').textContent='Location captured ✓';map.setView([lat,lng],15)},()=>$('ls').textContent='Location blocked, using default')}
+async function api(p,b){const r=await fetch('/api/'+p,b?{method:'POST',body:JSON.stringify(b)}:{});return r.json()}
+async function send(){const text=$('t').value.trim();if(!text)return;$('out').textContent='Understanding your report…';
+ const r=await api('report',{text,lat,lng});
+ $('out').innerHTML=`<p><b>${r.duplicate?'Merged with an existing report: '+r.supporters+' citizens now affected':'Report filed'}</b><br><span class="tag">${esc(r.category)}</span><span class="tag">→ ${esc(r.department)}</span><br><small>Understood as: “${esc(r.english)}” (${esc(r.lang)})</small></p>`;
+ $('t').value='';load()}
+async function load(){const d=await api('reports'),o=d.filter(x=>x.status!='resolved');
+ $('s1').textContent=o.length;$('s2').textContent=d.length-o.length;$('s3').textContent=d.reduce((a,x)=>a+x.supporters,0);
+ layer.clearLayers();
+ d.forEach(x=>L.circleMarker([x.lat,x.lng],{radius:7+Math.min(x.supporters,20),color:x.status=='resolved'?'#2a9d8f':'#e76f51'}).bindPopup(esc(x.category)+': '+esc(x.english)).addTo(layer));
+ $('list').innerHTML=d.slice(0,15).map(x=>`<div class="r ${x.status=='resolved'?'done':''}"><span class="tag">${esc(x.category)}</span><span class="tag">${x.supporters} affected</span><span class="tag">${x.status}</span><br>${esc(x.english)}<br><small>→ ${esc(x.department)}</small><br>`+(x.status!='resolved'?`<button class="alt" onclick="sup('${x.id}')">I face this too</button> `:'')+(KEY&&x.status!='resolved'?`<button onclick="res('${x.id}')">Mark resolved</button>`:'')+`</div>`).join('')}
+const sup=id=>api('support',{id}).then(load),res=id=>api('resolve',{id,key:KEY}).then(load);
+load();setInterval(load,15000);
+</script></body></html>
